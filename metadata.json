@@ -1,0 +1,6 @@
+{
+  "name": "Mayathlet",
+  "description": "Multilingual sports coaching, on-device pose analysis, TFJS sport detection, AI weekly planner, and Firestore leaderboard app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
