@@ -572,7 +572,7 @@ MAYA.syncPlayer = async () => {
     await f.setDoc(f.doc(f.db, 'players', id), e, { merge: true });
     MAYA.wrote = true;
     if (MAYA.fbState !== 'ok') { MAYA.fbState = 'ok'; MAYA.markBoard(); }
-  } catch (e) { MAYA.wrote = false; if (MAYA.fbState !== 'no') { MAYA.fbState = 'no'; MAYA.markBoard(); } }
+  } catch (e) { console.warn('[Firestore] syncPlayer failed:', e && e.code, e && e.message); MAYA.wrote = false; if (MAYA.fbState !== 'no') { MAYA.fbState = 'no'; MAYA.markBoard(); } }
 };
 MAYA.syncSoon = () => { clearTimeout(MAYA.syncT); MAYA.syncT = setTimeout(() => { MAYA.syncPlayer().catch(() => {}); }, 900); };
 
@@ -585,7 +585,7 @@ MAYA.refreshRemote = async () => {
     if (MAYA.remote.length > 0) MAYA.fbState = 'ok';
     if (curTab === 'home' || curTab === 'compete') { try { paintBoard(); } catch (e) {} }
     MAYA.markBoard();
-  } catch (e) { MAYA.fbState = 'no'; MAYA.markBoard(); }
+  } catch (e) { console.warn('[Firestore] refreshRemote failed:', e && e.code, e && e.message); MAYA.fbState = 'no'; MAYA.markBoard(); }
 };
 setInterval(() => { if (user && MAYA.fbState !== 'no') MAYA.refreshRemote().catch(() => {}); }, 45000);
 
@@ -1409,7 +1409,7 @@ async function verifyPassword(password,stored){
 const saveData=()=>{LS.s('athl_d_'+user.username,DATA);try{MAYA.syncSoon()}catch(e){}};
 function login(a){user=a;LS.s('athl_cur',a.username);DATA=LS.g('athl_d_'+a.username,{ch:{}});DATA.ch=DATA.ch||{};DATA.intake?enterApp():startIn()}
 $('#lgo').onclick=async()=>{const u=$('#lu').value.trim().toLowerCase(),pw=$('#lp').value,all=accounts();
- const a=all.find(x=>x.username.toLowerCase()===u);
+ const a=all.find(x=>x.username.toLowerCase()===u||(x.email&&x.email.toLowerCase()===u));
  if(a&&pw){
   try{
    const verified=await verifyPassword(pw,a.pw);
@@ -1427,21 +1427,27 @@ let fbP=null;
 function fb(){return fbP||(fbP=(async()=>{
  const [A,U]=await Promise.all([import(FB_URL+'firebase-app.js'),import(FB_URL+'firebase-auth.js')]);
  const app=A.getApps().length?A.getApp():A.initializeApp(FB_CFG);
- return{auth:U.getAuth(app),sendPasswordResetEmail:U.sendPasswordResetEmail,createUserWithEmailAndPassword:U.createUserWithEmailAndPassword,signInWithEmailAndPassword:U.signInWithEmailAndPassword,signOut:U.signOut}
+ if(FB_CFG.measurementId&&!window.__MAYA_GA_INIT){window.__MAYA_GA_INIT=1;import(FB_URL+'firebase-analytics.js').then(G=>G.isSupported().then(ok=>{if(ok)window.__MAYA_GA={an:G.getAnalytics(app),log:G.logEvent}})).catch(()=>{})}return{auth:U.getAuth(app),sendPasswordResetEmail:U.sendPasswordResetEmail,createUserWithEmailAndPassword:U.createUserWithEmailAndPassword,signInWithEmailAndPassword:U.signInWithEmailAndPassword,signOut:U.signOut}
  })().catch(e=>{fbP=null;throw e}))}
 /* mirror a local account into Firebase so that "forgot password" can email a real reset link */
-async function fbSync(a,pw){if(!a||!a.email||!pw)return false;
+async function fbSync(a,pw,isSignup){if(!a||!a.email||!pw)return false;
  try{const f=await fb();
-  try{await f.signInWithEmailAndPassword(f.auth,a.email,pw)}
-  catch(e){if(e&&e.code==='auth/user-not-found')await f.createUserWithEmailAndPassword(f.auth,a.email,pw);else throw e}
+  if(isSignup){
+   try{await f.createUserWithEmailAndPassword(f.auth,a.email,pw)}
+   catch(e){if(e&&e.code==='auth/email-already-in-use')await f.signInWithEmailAndPassword(f.auth,a.email,pw);else throw e}
+  }else{
+   try{await f.signInWithEmailAndPassword(f.auth,a.email,pw)}
+   catch(e){const c=e&&e.code;if(c==='auth/user-not-found'||c==='auth/invalid-credential'||c==='auth/invalid-login-credentials'){try{await f.createUserWithEmailAndPassword(f.auth,a.email,pw)}catch(e2){if(e2&&e2.code==='auth/email-already-in-use')throw e;throw e2}}else throw e}
+  }
+  const uid=f.auth.currentUser&&f.auth.currentUser.uid;if(uid)try{MAYA.fbUid=uid}catch(e){}
   const all=accounts();all.forEach(x=>{if(x.username===a.username)x.fb=1});LS.s('athl_acc',all);a.fb=1;return !!f.auth.currentUser
- }catch(e){return false}}
+ }catch(e){console.warn('[Firebase Auth] fbSync failed:',e&&e.code,e&&e.message);return false}}
 /* ---- forgot password: Firebase sendPasswordResetEmail ---- */
 const validEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 async function sendReset(){const em=$('#fpe').value.trim().toLowerCase();if(!validEmail(em))return toast('e_email');
  const btn=$('#fpSend');btn.disabled=true;
  try{const f=await fb();f.auth.languageCode=FB_LANG[lang]||'en';await f.sendPasswordResetEmail(f.auth,em);toast('fp_sent')}
- catch(e){const c=e&&e.code;
+ catch(e){const c=e&&e.code;if(c!=='auth/user-not-found')console.warn('[Firebase Auth] sendReset failed:',c,e&&e.message);
   if(c==='auth/user-not-found')toast('fp_sent');          /* do not reveal which emails are registered */
   else if(c==='auth/invalid-email')toast('e_email');
   else toast('mail_fail')}                                  /* network error / VPN needed / too many requests */
@@ -1476,7 +1482,7 @@ $('#rNext').onclick=async()=>{const v=id=>$('#'+id).value.trim();
  if(rS===2&&accounts().some(a=>a.username.toLowerCase()===v('ru').toLowerCase()))return toast('e_user');
  if(rS<3)return regStep(rS+1);
  const a={first:v('rf'),last:v('rl'),phone:internationalPhone(),phoneCountry:$('#rpc').value,email:v('re'),username:v('ru'),pw:await hash($('#rp').value),age:+v('ra'),gender:$('#rg').value,height:+v('rh'),weight:+v('rw')};
- const all=accounts();all.push(a);LS.s('athl_acc',all);notify(a,'welcome');await fbSync(a,$('#rp').value);login(a)};
+ const all=accounts();all.push(a);LS.s('athl_acc',all);notify(a,'welcome');await fbSync(a,$('#rp').value,true);login(a)};
 
 /* ---------- intake wizard ---------- */
 const STEPS=[[{id:'sports',t:'sp'},{id:'years',t:'n'},{id:'level',t:'c',o:['beginner','recreational','semipro','elite']},{id:'hours',t:'n'}],
