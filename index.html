@@ -493,7 +493,17 @@ MAYA.T = {
   fb_cad_hi: ['کادنس خیلی بالاست؛ طول گام را کنترل کن.', 'Cadence is very high — control stride length.'],
   fb_air: ['برای پرش بلندتر، فاز پایین را سریع‌تر و پرتاب را انفجاری انجام بده.', 'For a higher jump: faster counter-movement, explosive take-off.'],
   fb_good: ['فرم خوب است! همین الگو را حفظ کن.', 'Good form! Keep this pattern.'],
-  pose_badvid: ['ویدیو قابل پردازش نبود؛ یک MP4 (H.264) واضح از کل بدن انتخاب کن.', 'This video could not be processed — try a clear MP4 (H.264) clip showing the full body.']
+  pose_badvid: ['ویدیو قابل پردازش نبود؛ یک MP4 (H.264) واضح از کل بدن انتخاب کن.', 'This video could not be processed — try a clear MP4 (H.264) clip showing the full body.'],
+  co_clear: ['پاک کردن گفتگو', 'Clear chat'],
+  co_cleared: ['تاریخچه گفتگو پاک شد', 'Chat history cleared'],
+  plan_reset: ['بازنشانی', 'Reset plan'],
+  plan_type: ['نوع تمرین', 'Session type'],
+  plan_pr: ['تمرین / یادداشت', 'Focus / notes'],
+  plan_pr_ph: ['مثلاً تمرین پا یا دو آرام', 'e.g. leg strength or light jog'],
+  plan_custom: ['برنامه شخصی‌سازی شده', 'Custom plan saved'],
+  board_refresh: ['به‌روزرسانی لیست', 'Refresh list'],
+  board_only_you: ['فعلاً فقط شما در این لیست هستید. با اتصال Firestore نام سایر ورزشکاران نمایش داده می‌شود.', 'Only your profile is listed right now. Connect Firestore to load other athletes.'],
+  athlete_fb: ['ورزشکار', 'Athlete']
 };
 MAYA.t2 = k => { const a = MAYA.T[k]; return a ? (lang === 'fa' ? a[0] : a[1]) : k; };
 
@@ -508,7 +518,16 @@ MAYA.style = () => { if (document.getElementById('maya-css')) return; const s = 
   '.mres{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:10px}',
   '.mres>div{background:var(--card2);border:1px solid var(--bd);border-radius:12px;padding:10px 6px;text-align:center}',
   '.mres b{display:block;font:800 20px "Barlow Condensed","Vazirmatn",sans-serif}',
-  '.mres span{font-size:11px;color:var(--mu)}'
+  '.mres span{font-size:11px;color:var(--mu)}',
+  '.co-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}',
+  '.co-head h3{margin:0}',
+  '.plan-day-head{gap:8px;flex-wrap:wrap}',
+  '.plan-day select,.plan-day input[type=text],.plan-day input[type=number]{width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}',
+  '.plan-day .pf{margin-top:8px}',
+  '.plan-day .pf label{display:block;font-size:11px;color:var(--mu);margin-bottom:4px}',
+  '.plan-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+  '.tbl td .pname{font-weight:600;word-break:break-word}',
+  '.board-empty td{text-align:center;color:var(--mu);font-size:13px;padding:14px 10px}'
 ].join('\n'); document.head.appendChild(s); };
 
 MAYA.loadScript = src => new Promise((res, rej) => {
@@ -568,7 +587,7 @@ MAYA.syncPlayer = async () => {
     const id = auth.auth.currentUser.uid;
     MAYA.fbUid = id;
     const c = DATA.ch || {};
-    const e = { username: id, en: (user.first || id) + ' ' + ((user.last || '')[0] || '') + '.', sports: DATA.intake.sports || [], reaction: c.reaction != null ? c.reaction : null, taps: c.taps != null ? c.taps : null, balance: c.balance != null ? c.balance : null, breath: c.breath != null ? c.breath : (DATA.intake.breath != null ? DATA.intake.breath : null), memory: c.memory != null ? c.memory : null, ready: readiness(DATA.intake).score, xp: DATA.xp || 0, photo: DATA.photo || '', up: Date.now() };
+    const e = { username: id, en: (() => { const f = (user.first || '').trim(), l = (user.last || '').trim(); return f ? (l ? f + ' ' + l[0] + '.' : f) : (l || user.username || MAYA.t2('athlete_fb')); })(), sports: DATA.intake.sports || [], reaction: c.reaction != null ? c.reaction : null, taps: c.taps != null ? c.taps : null, balance: c.balance != null ? c.balance : null, breath: c.breath != null ? c.breath : (DATA.intake.breath != null ? DATA.intake.breath : null), memory: c.memory != null ? c.memory : null, ready: readiness(DATA.intake).score, xp: DATA.xp || 0, photo: DATA.photo || '', up: Date.now() };
     await f.setDoc(f.doc(f.db, 'players', id), e, { merge: true });
     MAYA.wrote = true;
     if (MAYA.fbState !== 'ok') { MAYA.fbState = 'ok'; MAYA.markBoard(); }
@@ -581,7 +600,7 @@ MAYA.refreshRemote = async () => {
     const f = await MAYA.fdb();
     const q = f.query(f.col(f.db, 'players'), f.orderBy('xp', 'desc'), f.limit(100));
     const snap = await f.getDocs(q);
-    MAYA.remote = snap.docs.map(d => d.data());
+    MAYA.remote = snap.docs.map(d => { const x = d.data() || {}; return Object.assign({ _id: d.id }, x, { username: x.username || d.id }); });
     if (MAYA.remote.length > 0) MAYA.fbState = 'ok';
     if (curTab === 'home' || curTab === 'compete') { try { paintBoard(); } catch (e) {} }
     MAYA.markBoard();
@@ -593,7 +612,7 @@ MAYA.markBoard = () => { requestAnimationFrame(() => {
   const b = $('#board'); if (!b || !b.parentElement) return;
   let n = document.getElementById('mayaDbNote');
   if (!n) { n = document.createElement('div'); n.className = 'note'; n.id = 'mayaDbNote'; b.parentElement.insertBefore(n, b); }
-  const uniq = {}; const meUid = (MAYA.fbUid || '').toLowerCase(); MAYA.remote.forEach(r => { const rid = (r.username || '').toLowerCase(); if (rid && (!meUid || rid !== meUid)) uniq[rid] = 1; }); if (user) uniq[(user.username || '').toLowerCase()] = 1;
+  const uniq = {}; const meUid = (MAYA.fbUid || '').toLowerCase(); MAYA.remote.forEach(r => { const rid = (r.username || r._id || '').toLowerCase(); if (rid && (!meUid || rid !== meUid)) uniq[rid] = 1; }); if (user) uniq[(user.username || '').toLowerCase()] = 1;
   const live = (MAYA.wrote || MAYA.remote.length > 0) && MAYA.fbState !== 'no';
   n.textContent = live ? ('🌐 ' + MAYA.t2('db_live') + ' · ' + Object.keys(uniq).length + ' ' + MAYA.t2('db_players')) : ('🔒 ' + MAYA.t2('db_hint'));
 }); };
@@ -1621,7 +1640,7 @@ function chip(){const x=$('#xchip');if(x&&user&&DATA.intake){const p=DATA.xp||0;
 const menu=o=>document.body.classList.toggle('menu',o);
 function renderTabs(){drawer();$('#main').innerHTML=TABS.map(x=>`<div class="pane ${x===curTab?'on':''}" id="p-${x}"></div>`).join('');$('#ttl').textContent=t('n_'+curTab);chip()}
 $('#menuBtn').onclick=()=>menu(!document.body.classList.contains('menu'));$('#ov').onclick=()=>menu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.shiftKey||e.target.closest('button,a,textarea,#ci'))return;const vis=b=>b.offsetParent!==null&&!b.disabled;let n=e.target,b=null;while(n&&n.querySelector&&!b){b=[...n.querySelectorAll('.btn.p')].find(vis);n=n.parentElement}if(!b){const m=document.querySelector('.modal.on,#md.on,.screen.on');b=m&&[...m.querySelectorAll('.btn.p')].find(vis)}if(b){e.preventDefault();b.click()}});
-function doLogout(){menu(false);LS.s('athl_cur',null);user=null;try{MAYA.fbUid=null;MAYA.wrote=false;if(fbP)fbP.then(f=>f.signOut&&f.signOut(f.auth)).catch(()=>{})}catch(e){}$('#lu').value=$('#lp').value='';screen('s-login');toast(lang==='fa'?'با موفقیت خارج شدید':'Logged out successfully')}
+function doLogout(){menu(false);LS.s('athl_cur',null);user=null;try{MAYA.fbUid=null;MAYA.wrote=false;MAYA.hist=[];if(fbP)fbP.then(f=>f.signOut&&f.signOut(f.auth)).catch(()=>{})}catch(e){}$('#lu').value=$('#lp').value='';screen('s-login');toast(lang==='fa'?'با موفقیت خارج شدید':'Logged out successfully')}
 $('#dnav').onclick=e=>{if(e.target.closest('#dOut'))return doLogout();const b=e.target.closest('[data-tab]');if(b){setTab(b.dataset.tab);menu(false)}};
 function setTab(x){curTab=x;$$('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+x));$('#ttl').textContent=t('n_'+x);drawer();chip();renderTab(x);scrollTo(0,0)}
 function renderTab(x){setTimeout(()=>{const h=$('#p-'+x+' .hero');if(h)h.dataset.e=TI[x]},0);({home,sports,talentTab,techniqueTab,compete,gym,plan,coach,profile,settings}[x==='talent'?'talentTab':x])()}
@@ -1689,7 +1708,7 @@ function compete(){
  <div class="card c6"><h3>🦩 ${t('ch_balance')}</h3><p class="sub">${t('best')}: <b data-m="balance"></b> s</p><div id="gB"></div></div>
  <div class="card c6"><h3>🌬️ ${t('ch_breath')}</h3><p class="sub">${t('best')}: <b data-m="breath"></b> s</p><div id="gH"></div></div>
  <div class="card c12"><h3>🧠 ${t('ch_memory')}</h3><p class="sub">${t('best')}: <b data-m="memory"></b></p><div id="gM" style="max-width:380px"></div></div>
- <div class="card c12"><h3>🏆 ${t('pod_t')}</h3><p class="sub"></p><div class="pod" id="pod"></div><div class="chips" id="bt" style="margin-bottom:10px"></div><div class="tools"><select id="bf"><option value="all">${t('f_all')}</option><option value="mine">${t('f_mine')}</option></select></div><div id="duel"></div><div style="overflow:auto"><table class="tbl" id="board"></table></div></div></div>`;
+ <div class="card c12"><h3>🏆 ${t('pod_t')}</h3><p class="sub"></p><div class="pod" id="pod"></div><div class="chips" id="bt" style="margin-bottom:10px"></div><div class="tools"><select id="bf"><option value="all">${t('f_all')}</option><option value="mine">${t('f_mine')}</option></select><button class="btn s" id="bRefresh" type="button">↻ ${MAYA.t2('board_refresh')}</button></div><div id="duel"></div><div style="overflow:auto"><table class="tbl" id="board"></table></div></div></div>`;
  paintMine();paintXP();
  const R=$('#gR');R.innerHTML=`<div class="rbox">${t('rx_start')}</div>`;const rb=R.firstChild;let st=0,to=0,s=0;
  rb.onclick=()=>{if(s===0||s===3){s=1;rb.className='rbox wait';rb.textContent=t('rx_wait');to=setTimeout(()=>{s=2;st=performance.now();rb.className='rbox go';rb.textContent=t('rx_go')},1500+Math.random()*2500)}else if(s===1){clearTimeout(to);s=3;rb.className='rbox';rb.textContent=t('rx_early')}else{const ms=Math.round(performance.now()-st);s=3;rb.className='rbox';rb.textContent=ms+' ms — '+t('rx_again');saveCh('reaction',ms)}};
@@ -1698,7 +1717,7 @@ function compete(){
  memGame($('#gM'));stopwatch($('#gB'),s=>saveCh('balance',+s.toFixed(1)));stopwatch($('#gH'),s=>saveCh('breath',+s.toFixed(1)));
  $('#bt').innerHTML=['xp','all',...MET].map(k=>`<button class="chip ${k===bTab?'sel':''}" data-bt="${k}">${k==='xp'?'XP':k==='all'?t('score'):t('ch_'+k).split(' (')[0]}</button>`).join('');
  $('#bt').onclick=e=>{const b=e.target.closest('.chip');if(b){bTab=b.dataset.bt;$$('#bt .chip').forEach(c=>c.classList.toggle('sel',c===b));paintBoard()}};
- $('#bf').value=bFil;$('#bf').onchange=e=>{bFil=e.target.value;paintBoard()};
+ $('#bf').value=bFil;$('#bf').onchange=e=>{bFil=e.target.value;paintBoard()}; if($('#bRefresh'))$('#bRefresh').onclick=async()=>{const btn=$('#bRefresh');btn.disabled=true;try{await MAYA.refreshRemote();paintBoard();}finally{btn.disabled=false;}}; MAYA.refreshRemote().catch(()=>{});
  $('#board').onclick=e=>{const r=e.target.closest('tr[data-id]');if(r){duel=duel===r.dataset.id?null:r.dataset.id;paintBoard()}};
  $('#duel').onclick=e=>{const b=e.target.closest('[data-fight]');if(!b)return;const o=ents().find(x=>x.id===b.dataset.fight),me=ents().find(x=>x.me);let w=0;MET.forEach(k=>{const a=me[k],c=o[k];if(a!=null&&(c==null||(k==='reaction'?a<c:a>c)))w++});DATA.f=DATA.f||{};const key=today()+o.id;if(DATA.f[key])return toast('fd');DATA.f[key]=1;
   if(w>=3){DATA.wins=(DATA.wins||0)+1;award(25,'');setTimeout(()=>toast('fw'),1000)}else{saveData();toast('fl')}checkBad();paintXP();paintBoard()};
@@ -1801,14 +1820,15 @@ function ents() {
     const d = LS.g('athl_d_' + a.username, null);
     if (!d || !d.intake) return;
     const c = d.ch || {};
-    o.push({ id: 'u_' + a.username, en: a.first + ' ' + (a.last || '')[0] + '.', fa: '', sports: d.intake.sports, reaction: c.reaction, taps: c.taps, balance: c.balance, breath: c.breath != null ? c.breath : d.intake.breath, memory: c.memory, ready: readiness(d.intake).score, xp: d.xp || 0, me: user && a.username === user.username, photo: d.photo, real: 1 });
+    const f = (a.first || '').trim(), l = (a.last || '').trim(); const cleanName = f ? (l ? f + ' ' + l[0] + '.' : f) : (l || a.username || MAYA.t2('athlete_fb')); o.push({ id: 'u_' + a.username, en: cleanName, fa: '', sports: d.intake.sports, reaction: c.reaction, taps: c.taps, balance: c.balance, breath: c.breath != null ? c.breath : d.intake.breath, memory: c.memory, ready: readiness(d.intake).score, xp: d.xp || 0, me: user && a.username === user.username, photo: d.photo, real: 1 });
   });
   const meId = user ? (user.username || '').toLowerCase() : '';
   const meUid = (MAYA.fbUid || '').toLowerCase();
   MAYA.remote.forEach(r => {
-    const id = (r.username || '').toLowerCase();
+    const id = (r.username || r._id || '').toLowerCase();
     if (!id || id === meId || (meUid && id === meUid)) return;
-    o.push({ id: 'f_' + id, en: r.en || id, fa: '', sports: r.sports || [], reaction: r.reaction, taps: r.taps, balance: r.balance, breath: r.breath, memory: r.memory, ready: r.ready || 0, xp: r.xp || 0, me: false, photo: r.photo || '', real: 1 });
+    const ren = String(r.en || '').replace(/\s+\.$/, '').trim();
+    o.push({ id: 'f_' + id, en: ren || MAYA.t2('athlete_fb'), fa: '', sports: r.sports || [], reaction: r.reaction, taps: r.taps, balance: r.balance, breath: r.breath, memory: r.memory, ready: r.ready || 0, xp: r.xp || 0, me: false, photo: r.photo || '', real: 1 });
   });
   MAYA.markBoard();
   return o;
@@ -1826,8 +1846,16 @@ function login(a) {
 
 function coach() {
   const p = $('#p-coach');
-  p.innerHTML = `<div class="card"><h3>${t('n_coach')} <span class="tag">⚡ ${MAYA.t2('gem_tag')}</span></h3><div class="chips" style="margin:10px 0">${[1, 2, 3, 4].map(i => `<button class="chip" data-s="${i}">${t('cs' + i)}</button>`).join('')}</div><div class="chat" id="cl"></div><div class="row"><input id="ci" placeholder="${t('co_ph')}"><button class="btn p" id="cs" style="flex:none">➤</button></div></div>`;
+  DATA.chatHist = Array.isArray(DATA.chatHist) ? DATA.chatHist.filter(x => x && typeof x.q === 'string' && typeof x.a === 'string').slice(-40) : [];
+  MAYA.hist = DATA.chatHist.map(x => ({ q: x.q, a: x.a }));
+  p.innerHTML = `<div class="card"><div class="co-head"><h3>${t('n_coach')} <span class="tag">⚡ ${MAYA.t2('gem_tag')}</span></h3><button class="btn s" id="cclear" type="button">🗑 ${MAYA.t2('co_clear')}</button></div><div class="chips" style="margin:10px 0">${[1, 2, 3, 4].map(i => `<button class="chip" data-s="${i}">${t('cs' + i)}</button>`).join('')}</div><div class="chat" id="cl"></div><div class="row"><input id="ci" placeholder="${t('co_ph')}"><button class="btn p" id="cs" style="flex:none">➤</button></div></div>`;
   const add = (x, w) => { const m = document.createElement('div'); m.className = 'm ' + w; m.textContent = x; $('#cl').append(m); $('#cl').scrollTop = 1e5; return m; };
+  const saveTurn = (q, a, local) => {
+    const entry = local ? { q, a, local: 1 } : { q, a };
+    DATA.chatHist = (Array.isArray(DATA.chatHist) ? DATA.chatHist : []).concat([entry]).slice(-40);
+    MAYA.hist = DATA.chatHist.map(x => ({ q: x.q, a: x.a }));
+    saveData();
+  };
   const reply = q => { q = q.toLowerCase(); const r = readiness(DATA.intake); return /سرعت|speed|fast|vite|rápid|veloc|faster|schnell|hızl|hız|سرع|快/.test(q) ? t('cr1') : /خواب|sleep|dorm|sommeil|schlaf|uyku|uyu|نوم|نام|睡/.test(q) ? t('cr3') : /آسیب|injur|blessure|lesi|verletz|sakat|إصاب|受伤|伤/.test(q) ? t('cr4') : /برنامه|plan|program|today|jour|hoy|heute|bugün|خطة|اليوم|计划|今天/.test(q) ? t('cr2') : t('cr0') + ' ' + r.score + '/100.'; };
   const send = async q => {
     q = (q || $('#ci').value).trim(); if (!q) return;
@@ -1842,39 +1870,114 @@ function coach() {
       const answer = MAYA.plain(j.answer);
       w.classList.remove('typing');
       w.textContent = answer;
-      MAYA.hist.push({ q, a: answer }); MAYA.hist = MAYA.hist.slice(-10);
+      saveTurn(q, answer, false);
     } catch (e) {
+      const fbAns = MAYA.t2('ai_off') + ' ' + reply(q);
       w.classList.remove('typing');
-      w.textContent = MAYA.t2('ai_off') + ' ' + reply(q);
+      w.textContent = fbAns;
+      saveTurn(q, fbAns, true);
     } finally { $('#cs').disabled = false; $('#ci').disabled = false; $('#ci').focus(); }
   };
   add(t('co_hi'), 'b');
+  DATA.chatHist.forEach(x => { add(x.q, 'u'); add(x.a, 'b'); });
+  $('#cclear').onclick = () => {
+    DATA.chatHist = [];
+    MAYA.hist = [];
+    saveData();
+    $('#cl').innerHTML = '';
+    add(t('co_hi'), 'b');
+    toast(MAYA.t2('co_cleared'));
+  };
   $('#cs').onclick = () => send();
   $('#ci').onkeydown = e => { if (e.key === 'Enter') send(); };
   p.querySelectorAll('[data-s]').forEach(b => b.onclick = () => send(b.textContent));
 }
-
 function plan() {
-  const a = DATA.intake, DUR = { str: 45, ski: 40, car: 35, mob: 25, rest: 0 }, P = a.goal === 'pro' ? ['str', 'ski', 'car', 'ski', 'str', 'car', 'rest'] : a.goal === 'relief' ? ['mob', 'car', 'rest', 'mob', 'car', 'rest', 'mob'] : ['str', 'car', 'mob', 'rest', 'str', 'ski', 'rest'], T = ['17:00', '18:30', '17:30', '19:00', '17:00', '10:30', ''];
+  const a = DATA.intake, TYPES = ['str', 'ski', 'car', 'mob', 'rest'], DUR = { str: 45, ski: 40, car: 35, mob: 25, rest: 0 }, P = a.goal === 'pro' ? ['str', 'ski', 'car', 'ski', 'str', 'car', 'rest'] : a.goal === 'relief' ? ['mob', 'car', 'rest', 'mob', 'car', 'rest', 'mob'] : ['str', 'car', 'mob', 'rest', 'str', 'ski', 'rest'], T = ['17:00', '18:30', '17:30', '19:00', '17:00', '10:30', ''];
   const f = new Intl.DateTimeFormat(LOC[lang], { weekday: 'long' }); DATA.planTimes = DATA.planTimes || {};
-  let days = (DATA.aiPlan && DATA.aiPlan.days && DATA.aiPlan.days.length === 7) ? DATA.aiPlan.days : P.map(k => ({ k, min: DUR[k], pr: '' }));
-  const grid = () => `<div class="plan-grid">${days.map((d, i) => { const k = ['str', 'ski', 'car', 'mob', 'rest'].indexOf(d.k) >= 0 ? d.k : 'mob'; const tm = DATA.planTimes[i] != null ? DATA.planTimes[i] : (T[i] || ''); const min = k === 'rest' ? 0 : Math.max(10, Math.min(180, d.min != null ? +d.min : DUR[k])); return `<div class="plan-day ${k === 'rest' ? 'rest-day' : ''}"><div class="plan-day-head"><b>${f.format(new Date(2024, 0, 1 + i))}</b><span class="tag">${t('d_' + k)}</span></div>${k === 'rest' ? `<div class="plan-rest">🌿 ${t('d_rest')}</div>` : `${d.pr ? `<div class="sm" style="margin-top:8px">📝 ${MAYA.esc(d.pr)}</div>` : ''}<label>${t('pl_time')}</label><input type="time" data-plan-time="${i}" value="${tm}"><div class="plan-duration">⏱ ${t('pl_duration')}: <b>${min} ${lang === 'fa' ? 'دقیقه' : 'min'}</b></div>`}</div>`; }).join('')}</div>`;
-  $('#p-plan').innerHTML = `<div class="hero"><h1>${t('pl_t')}</h1><p class="mu">${a.sports.length ? a.sports.map(spName).join(' · ') : t('no_sport')}</p></div><div class="card plan-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h3>${t('pl_t')}</h3><p class="sub">${MAYA.t2('plan_hint')}</p></div><button class="btn p" id="aiPlanBtn">⚡ ${MAYA.t2('plan_btn')}</button></div><div id="planGrid" style="margin-top:12px">${grid()}</div><p class="note" id="planNote" style="margin-top:10px">${(DATA.aiPlan && DATA.aiPlan.days) ? '🤖 ' + MAYA.t2('plan_ai_t') + ' · ' + MAYA.t2('plan_ai_s') : ''}</p></div>`;
-  $('#p-plan').onchange = e => { const i = e.target.dataset.planTime; if (i === undefined) return; DATA.planTimes[i] = e.target.value; saveData(); };
+  const defaults = () => P.map(k => ({ k, min: DUR[k], pr: '' }));
+  let days = (DATA.aiPlan && Array.isArray(DATA.aiPlan.days) && DATA.aiPlan.days.length === 7)
+    ? DATA.aiPlan.days.map(d => {
+        const k = TYPES.indexOf(d.k) >= 0 ? d.k : 'mob';
+        return { k, min: k === 'rest' ? 0 : Math.max(10, Math.min(180, d.min != null ? +d.min : (DUR[k] || 30))), pr: typeof d.pr === 'string' ? d.pr : '' };
+      })
+    : defaults();
+  const noteText = () => (DATA.aiPlan && DATA.aiPlan.custom)
+    ? ('✏️ ' + MAYA.t2('plan_custom'))
+    : (DATA.aiPlan && DATA.aiPlan.days)
+      ? ('🤖 ' + MAYA.t2('plan_ai_t') + ' · ' + MAYA.t2('plan_ai_s'))
+      : '';
+  const savePlan = (custom) => {
+    DATA.aiPlan = { d: today(), days: days.map(d => ({ k: d.k, min: d.k === 'rest' ? 0 : d.min, pr: d.pr || '' })), custom: !!custom };
+    saveData();
+    const n = $('#planNote');
+    if (n) n.textContent = noteText();
+  };
+  const grid = () => `<div class="plan-grid">${days.map((d, i) => {
+    const k = TYPES.indexOf(d.k) >= 0 ? d.k : 'mob';
+    const tm = DATA.planTimes[i] != null ? DATA.planTimes[i] : (T[i] || '');
+    const min = k === 'rest' ? 0 : Math.max(10, Math.min(180, d.min != null ? +d.min : DUR[k]));
+    const opts = TYPES.map(tp => `<option value="${tp}"${tp === k ? ' selected' : ''}>${t('d_' + tp)}</option>`).join('');
+    return `<div class="plan-day ${k === 'rest' ? 'rest-day' : ''}"><div class="plan-day-head"><b>${f.format(new Date(2024, 0, 1 + i))}</b><span class="tag">${t('d_' + k)}</span></div><div class="pf"><label>${MAYA.t2('plan_type')}</label><select data-plan-type="${i}">${opts}</select></div>${k === 'rest' ? `<div class="plan-rest">🌿 ${t('d_rest')}</div><div class="pf"><label>${MAYA.t2('plan_pr')}</label><input type="text" data-plan-pr="${i}" value="${MAYA.esc(d.pr || '')}" placeholder="${MAYA.esc(MAYA.t2('plan_pr_ph'))}"></div>` : `<div class="pf"><label>${MAYA.t2('plan_pr')}</label><input type="text" data-plan-pr="${i}" value="${MAYA.esc(d.pr || '')}" placeholder="${MAYA.esc(MAYA.t2('plan_pr_ph'))}"></div><div class="pf"><label>${t('pl_time')}</label><input type="time" data-plan-time="${i}" value="${MAYA.esc(tm)}"></div><div class="pf"><label>⏱ ${t('pl_duration')} (${lang === 'fa' ? 'دقیقه' : 'min'})</label><input type="number" min="10" max="180" step="5" data-plan-min="${i}" value="${min}"></div>`}</div>`;
+  }).join('')}</div>`;
+  $('#p-plan').innerHTML = `<div class="hero"><h1>${t('pl_t')}</h1><p class="mu">${a.sports.length ? a.sports.map(spName).join(' · ') : t('no_sport')}</p></div><div class="card plan-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h3>${t('pl_t')}</h3><p class="sub">${MAYA.t2('plan_hint')}</p></div><div class="plan-actions"><button class="btn s" id="resetPlanBtn" type="button">↺ ${MAYA.t2('plan_reset')}</button><button class="btn p" id="aiPlanBtn" type="button">⚡ ${MAYA.t2('plan_btn')}</button></div></div><div id="planGrid" style="margin-top:12px">${grid()}</div><p class="note" id="planNote" style="margin-top:10px">${noteText()}</p></div>`;
+  $('#p-plan').onchange = e => {
+    const ds = e.target.dataset;
+    if (ds.planTime !== undefined) {
+      DATA.planTimes[ds.planTime] = e.target.value;
+      saveData();
+      return;
+    }
+    if (ds.planType !== undefined) {
+      const i = +ds.planType;
+      const k = TYPES.indexOf(e.target.value) >= 0 ? e.target.value : 'mob';
+      days[i].k = k;
+      days[i].min = k === 'rest' ? 0 : (days[i].min >= 10 ? days[i].min : (DUR[k] || 30));
+      if (k !== 'rest' && DATA.planTimes[i] == null) DATA.planTimes[i] = T[i] || '17:00';
+      savePlan(true);
+      $('#planGrid').innerHTML = grid();
+      return;
+    }
+    if (ds.planMin !== undefined) {
+      const i = +ds.planMin;
+      const v = Math.max(10, Math.min(180, Math.round(Number(e.target.value) || DUR[days[i].k] || 30)));
+      days[i].min = v;
+      e.target.value = String(v);
+      savePlan(true);
+      return;
+    }
+    if (ds.planPr !== undefined) {
+      const i = +ds.planPr;
+      days[i].pr = String(e.target.value || '').trim();
+      savePlan(true);
+    }
+  };
+  $('#resetPlanBtn').onclick = () => {
+    delete DATA.aiPlan;
+    DATA.planTimes = {};
+    days = defaults();
+    saveData();
+    $('#planGrid').innerHTML = grid();
+    const n = $('#planNote');
+    if (n) n.textContent = noteText();
+  };
   $('#aiPlanBtn').onclick = async () => {
     const b = $('#aiPlanBtn'), n = $('#planNote'); b.disabled = true; b.textContent = '⏳ ' + MAYA.t2('plan_busy'); if (n) n.textContent = '';
     try {
       const j = await MAYA.apiCall({ mode: 'plan', lang, question: 'weekly plan', profile: MAYA.profile() }, 2);
       if (!j.days || !j.days.length) throw new Error(j.error || 'api');
-      DATA.aiPlan = { d: today(), days: j.days.slice(0, 7) }; saveData();
-      days = DATA.aiPlan.days;
+      days = j.days.slice(0, 7).map(d => {
+        const k = TYPES.indexOf(d.k) >= 0 ? d.k : 'mob';
+        return { k, min: k === 'rest' ? 0 : Math.max(10, Math.min(180, d.min != null ? +d.min : (DUR[k] || 30))), pr: typeof d.pr === 'string' ? d.pr : '' };
+      });
+      while (days.length < 7) days.push({ k: 'rest', min: 0, pr: '' });
+      savePlan(false);
       $('#planGrid').innerHTML = grid();
       if (n) n.textContent = '🤖 ' + MAYA.t2('plan_ai_t') + ' — ✅ ' + MAYA.t2('pose_done');
     } catch (e) { if (n) n.textContent = '⚠️ ' + MAYA.t2('plan_fail'); }
     finally { b.disabled = false; b.textContent = '⚡ ' + MAYA.t2('plan_btn'); }
   };
 }
-
 function talentTab() {
   const a = DATA.intake, ranked = talent(user, a, DATA.ch), enoughTests = ranked.some(x => x.s != null), L = top5(ranked);
   const rows = L.map((x, i) => `<div class="tl"><div class="n">${i + 1}</div><div style="flex:1"><b>${spName(x.k)}</b> ${x.selected ? `<span class="tag">${t('chosen')}</span>` : ''}<div class="sm mu">${x.why.length ? t('why') + ': ' + x.why.map(w => t('a' + w)).join(' + ') : t('selected_only')}</div><div class="chips" style="margin-top:6px"><span class="tag">${t('c_' + cat(x.k))}</span></div></div><div class="pc">${x.s == null ? '—' : x.s + '/100'}<div class="sm mu" style="font:12px sans-serif">${x.s == null ? t('test_needed') : t('match')}</div></div></div>`).join('');
@@ -1902,13 +2005,7 @@ $('#sfOk').onclick = () => {
 function renderTab(x){setTimeout(()=>{const h=$('#p-'+x+' .hero');if(h)h.dataset.e=TI[x]},0);({home,sports,talentTab,techniqueTab,compete,gym,plan,coach,profile,settings}[x==='talent'?'talentTab':x==='technique'?'techniqueTab':x])()}
 
 /* ---- override: paintBoard — guard podium when fewer than 3 real players ---- */
-function paintBoard(){const bd=$('#board');if(!bd)return;let E=ents();if(bFil==='mine')E=E.filter(e=>e.me||e.sports.some(s=>DATA.intake.sports.includes(s)));
- const val=e=>bTab==='xp'?(e.xp||0):bTab==='all'?total(e):e[bTab],ok=e=>val(e)!=null,asc=bTab==='reaction';
- E.sort((x,y)=>ok(x)!==ok(y)?(ok(x)?-1:1):asc?val(x)-val(y):val(y)-val(x));const meI=E.findIndex(e=>e.me),top=E.slice(0,15);if(meI>=15)top.push(E[meI]);
- bd.innerHTML=`<tr><th>#</th><th>${t('player')}</th><th>${t('sport')}</th><th>${t('lvl')}</th><th>${bTab==='xp'?'XP':bTab==='all'?t('score'):t('ch_'+bTab).split(' (')[0]}</th></tr>`+top.map(e=>{const i=E.indexOf(e)+1,v=val(e),x=e.xp||0;return `<tr data-id="${e.id}" class="${e.me?'me':''}"><td class="rk">${i<=3?['🥇','🥈','🥉'][i-1]:i}</td><td style="display:flex;align-items:center;gap:8px">${av(e.photo,nm(e)[0],'')}<span>${nm(e)}${e.me?` <span class="tag">${t('you')}</span>`:''}</span></td><td class="sm mu">${e.sports&&e.sports.length?spName(e.sports[0]):t('no_sport')}</td><td class="sm">${LEMO[legOf(x)]} ${lvOf(x)}</td><td><b>${v!=null?v:'–'}</b></td></tr>`}).join('');
- const P=ents().sort((x,y)=>(y.xp||0)-(x.xp||0)).slice(0,3);if($('#pod'))$('#pod').innerHTML=[1,0,2].map(i=>{const e=P[i];if(!e)return '';return `<div>${av(e.photo,nm(e)[0],'')}<b>${nm(e)}</b><div class="mu">${LEMO[legOf(e.xp||0)]} ${lvOf(e.xp||0)}</div><div class="step" style="height:${[120,90,68][i]}px">${['🥇','🥈','🥉'][i]}<br>${e.xp||0}</div></div>`}).join('');
- const o=ents().find(e=>e.id===duel),me=ents().find(e=>e.me);
- $('#duel').innerHTML=o&&me&&!o.me?(()=>{let w=0;const rows=MET.map(k=>{const a=me[k],b=o[k],win=a!=null&&(b==null||(k==='reaction'?a<b:a>b));if(win)w++;return `<div class="vs"><div class="${win?'w':''}">${a??'–'}</div><div class="sm mu">${t('ch_'+k).split(' (')[0]}</div><div class="${!win&&b!=null?'w':''}">${b??'–'}</div></div>`}).join('');return `<div class="gm" style="margin-bottom:12px"><b>${t('duel')}: ${t('you')} ⚔ ${nm(o)} <span class="tag">${LEMO[legOf(o.xp||0)]} ${lvOf(o.xp||0)}</span></b>${rows}<div style="margin:8px 0"><b>${t('wins')} ${w}/${MET.length}</b></div><button class="btn p" data-fight="${o.id}">⚔ ${t('fight')} (+25 XP)</button></div>`})():''}
+function paintBoard(){const bd=$('#board');if(!bd)return;let E=ents();if(bFil==='mine')E=E.filter(e=>e.me||e.sports.some(s=>DATA.intake.sports.includes(s))); const val=e=>bTab==='xp'?(e.xp||0):bTab==='all'?total(e):e[bTab],ok=e=>val(e)!=null,asc=bTab==='reaction'; E.sort((x,y)=>ok(x)!==ok(y)?(ok(x)?-1:1):asc?val(x)-val(y):val(y)-val(x));const meI=E.findIndex(e=>e.me),top=E.slice(0,15);if(meI>=15)top.push(E[meI]); const dname=e=>{const s=String(nm(e)||'').replace(/\s+\.$/,'').trim();return s||MAYA.t2('athlete_fb');}; const emptyRow=E.length<=1?`<tr class="board-empty"><td colspan="5">${MAYA.t2('board_only_you')}</td></tr>`:''; bd.innerHTML=`<tr><th>#</th><th>${t('player')}</th><th>${t('sport')}</th><th>${t('lvl')}</th><th>${bTab==='xp'?'XP':bTab==='all'?t('score'):t('ch_'+bTab).split(' (')[0]}</th></tr>`+top.map(e=>{const i=E.indexOf(e)+1,v=val(e),x=e.xp||0,dn=dname(e),ini=dn[0]||'?';return `<tr data-id="${MAYA.esc(e.id)}" class="${e.me?'me':''}"><td class="rk">${i<=3?['🥇','🥈','🥉'][i-1]:i}</td><td style="display:flex;align-items:center;gap:8px">${av(e.photo,MAYA.esc(ini),'')}<span class="pname">${MAYA.esc(dn)}${e.me?` <span class="tag">${t('you')}</span>`:''}</span></td><td class="sm mu">${e.sports&&e.sports.length?spName(e.sports[0]):t('no_sport')}</td><td class="sm">${LEMO[legOf(x)]} ${lvOf(x)}</td><td><b>${v!=null?v:'–'}</b></td></tr>`}).join('')+emptyRow; const P=ents().sort((x,y)=>(y.xp||0)-(x.xp||0)).slice(0,3);if($('#pod'))$('#pod').innerHTML=[1,0,2].map(i=>{const e=P[i];if(!e)return '';const dn=dname(e),ini=dn[0]||'?';return `<div>${av(e.photo,MAYA.esc(ini),'')}<b>${MAYA.esc(dn)}</b><div class="mu">${LEMO[legOf(e.xp||0)]} ${lvOf(e.xp||0)}</div><div class="step" style="height:${[120,90,68][i]}px">${['🥇','🥈','🥉'][i]}<br>${e.xp||0}</div></div>`}).join(''); const o=ents().find(e=>e.id===duel),me=ents().find(e=>e.me); $('#duel').innerHTML=o&&me&&!o.me?(()=>{let w=0;const rows=MET.map(k=>{const a=me[k],b=o[k],win=a!=null&&(b==null||(k==='reaction'?a<b:a>b));if(win)w++;return `<div class="vs"><div class="${win?'w':''}">${a??'–'}</div><div class="sm mu">${t('ch_'+k).split(' (')[0]}</div><div class="${!win&&b!=null?'w':''}">${b??'–'}</div></div>`}).join('');return `<div class="gm" style="margin-bottom:12px"><b>${t('duel')}: ${t('you')} ⚔ ${MAYA.esc(dname(o))} <span class="tag">${LEMO[legOf(o.xp||0)]} ${lvOf(o.xp||0)}</span></b>${rows}<div style="margin:8px 0"><b>${t('wins')} ${w}/${MET.length}</b></div><button class="btn p" data-fight="${MAYA.esc(o.id)}">⚔ ${t('fight')} (+25 XP)</button></div>`})():''}
 
 })();
 </script>
